@@ -1,33 +1,30 @@
+
 # ==========================================================
-# PROGRAM SUSTAINABLE LIGHTING RECOMMENDATION SYSTEM
+# SUSTAINABLE LIGHTING RECOMMENDATION SYSTEM
 # Sistem Rekomendasi Penggunaan Lampu Berkelanjutan
 # ==========================================================
 
-import streamlit as st
+import altair as alt
 import pandas as pd
+import streamlit as st
+
 
 # ==========================================================
 # KAMUS
 # ==========================================================
-# gedung : str
-# kondisi_cuaca : str
-# kondisi_lampu : str
-# kondisi_tirai : str
-# intensitas_cahaya : int
-# lux_lampu_mati : int
-# lux_lampu_nyala : int
-# tirai_lampu_mati : str
-# tirai_lampu_nyala : str
-# data_pencahayaan : dict
-# data_rekomendasi : dict
-# data_terpilih : dict
-# rekomendasi : str
-# alasan_rekomendasi : str
-# data_perbandingan : DataFrame
+# STANDAR_LUX : float -> batas minimum pencahayaan
+# FAKTOR_MENDUNG : float -> perkiraan pengurangan cahaya alami
+# DATA_CERAH : dict -> data pengukuran setiap gedung
+# gedung, cuaca : str -> pilihan pengguna
+# kondisi_lampu : str -> kondisi lampu saat ini
+# lux_mati : float -> intensitas cahaya ketika lampu mati
+# lux_nyala : float -> intensitas cahaya ketika lampu nyala
+# lux_saat_ini : float -> intensitas sesuai pilihan pengguna
+# estimasi : bool -> penanda perhitungan kondisi mendung
 
 
 # ==========================================================
-# 1. PENGATURAN APLIKASI
+# 1. KONFIGURASI
 # ==========================================================
 
 st.set_page_config(
@@ -36,472 +33,613 @@ st.set_page_config(
     layout="wide"
 )
 
+STANDAR_LUX = 300
+
+# Perkiraan sisa cahaya alami ketika mendung atau hujan
+FAKTOR_MENDUNG = 0.5
+
+# Data pengukuran awal setiap gedung
+DATA_CERAH = {
+    "GKU 1": {
+        "nyala": 480.5,
+        "mati": 246.0,
+        "catatan": ""
+    },
+
+    "Gedung D": {
+        "nyala": 336.0,
+        "mati": 113.5,
+        "catatan": ""
+    },
+
+    "Labtek 1A": {
+        "nyala": 425.0,
+        "mati": 414.0,
+        "catatan": ""
+    }
+}
+
+CUACA = [
+    "Cerah / Panas",
+    "Mendung / Hujan"
+]
+
+KONDISI_LAMPU = [
+    "Lampu Mati",
+    "Lampu Nyala"
+]
+
 
 # ==========================================================
-# 2. FUNGSI BANTU TAMPILAN
+# 2. TAMPILAN (CSS)
 # ==========================================================
 
 def tampilkan_html(html):
-    """
-    Menampilkan HTML lewat st.markdown.
-
-    Markdown menganggap baris kosong sebagai akhir blok HTML dan baris
-    dengan indentasi 4 spasi sebagai blok kode, sehingga HTML yang ditulis
-    bertingkat dan berspasi bisa tampil sebagai teks mentah. Fungsi ini
-    membuang indentasi dan baris kosong agar HTML selalu dirender benar.
-    """
-    html_rapi = " ".join(
-        baris.strip() for baris in html.splitlines() if baris.strip()
+    """Menampilkan HTML pada halaman Streamlit."""
+    rapi = " ".join(
+        b.strip() for b in html.splitlines() if b.strip()
     )
-    st.markdown(html_rapi, unsafe_allow_html=True)
+    st.markdown(rapi, unsafe_allow_html=True)
 
 
-# ==========================================================
-# 3. PENGATURAN WARNA DAN TAMPILAN
-# ==========================================================
+tampilkan_html("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
 
-tampilkan_html(
-    """
-    <style>
-
-    /* Background website */
-    .stApp {
-        background-color: #F5F8FC;
-    }
-
-    /* Mengatur lebar halaman */
-    .block-container {
-        max-width: 1150px;
-        padding-top: 2rem;
-        padding-bottom: 2rem;
-    }
-
-    /* Header */
-    .header-box {
-        background: linear-gradient(120deg, #DCEEFF, #FFF4C7);
-        padding: 35px 30px;
-        border-radius: 25px;
-        margin-bottom: 25px;
-    }
-
-    .header-subtitle {
-        color: #65758B;
-        font-size: 15px;
-        margin-bottom: 5px;
-    }
-
-    .header-title {
-        color: #315C85;
-        font-size: 35px;
-        font-weight: 800;
-        line-height: 1.2;
-    }
-
-    .header-description {
-        color: #526F8D;
-        font-size: 16px;
-        margin-top: 12px;
-    }
-
-    /* Kotak rekomendasi */
-    .recommendation-box {
-        background: linear-gradient(135deg, #FFF4C7, #FFE99D);
-        border: 2px solid #F0D36C;
-        padding: 28px;
-        border-radius: 22px;
-        margin-top: 15px;
-        margin-bottom: 20px;
-    }
-
-    .recommendation-title {
-        color: #80631B;
-        font-size: 14px;
-        font-weight: 700;
-        letter-spacing: 1px;
-    }
-
-    .recommendation-main {
-        color: #594715;
-        font-size: 35px;
-        font-weight: 900;
-        margin-top: 8px;
-        margin-bottom: 8px;
-    }
-
-    .recommendation-description {
-        color: #705D24;
-        font-size: 16px;
-    }
-
-    /* Subjudul */
-    .section-title {
-        color: #315C85;
-        font-size: 22px;
-        font-weight: 800;
-        margin-top: 15px;
-    }
-
-    /* Footer */
-    .footer-box {
-        text-align: center;
-        padding: 20px;
-        color: #65758B;
-        font-size: 13px;
-    }
-
-    /* Tampilan HP */
-    @media (max-width: 768px) {
-
-        .block-container {
-            padding-left: 1rem;
-            padding-right: 1rem;
-            padding-top: 1rem;
-        }
-
-        .header-box {
-            padding: 25px 20px;
-        }
-
-        .header-title {
-            font-size: 27px;
-        }
-
-        .recommendation-main {
-            font-size: 28px;
-        }
-
-        .recommendation-box {
-            padding: 20px;
-        }
-
-    }
-
-    </style>
-    """
-)
-
-
-# ==========================================================
-# 4. DATA PENGUKURAN PENCAHAYAAN
-# ==========================================================
-
-data_pencahayaan = {
-
-    "GKU 1": {
-        "Cerah / Panas": {
-            "Lampu Mati": {"lux": 235, "tirai": "Tirai dibuka"},
-            "Lampu Nyala": {"lux": 469, "tirai": "Tirai dibuka"}
-        },
-        "Mendung / Hujan": {
-            "Lampu Mati": {"lux": 118, "tirai": "Tirai dibuka"},
-            "Lampu Nyala": {"lux": 352, "tirai": "Tirai dibuka"}
-        }
-    },
-
-    "Gedung D": {
-        "Cerah / Panas": {
-            "Lampu Mati": {"lux": 63, "tirai": "Tirai dibuka"},
-            "Lampu Nyala": {"lux": 257, "tirai": "Tirai ditutup"}
-        },
-        "Mendung / Hujan": {
-            "Lampu Mati": {"lux": 32, "tirai": "Tirai dibuka"},
-            "Lampu Nyala": {"lux": 257, "tirai": "Tirai ditutup"}
-        }
-    },
-
-    "Labtek 1A": {
-        "Cerah / Panas": {
-            "Lampu Mati": {"lux": 414, "tirai": "Tidak dicatat"},
-            "Lampu Nyala": {"lux": 425, "tirai": "Tidak dicatat"}
-        },
-        "Mendung / Hujan": {
-            "Lampu Mati": {"lux": 207, "tirai": "Tidak dicatat"},
-            "Lampu Nyala": {"lux": 218, "tirai": "Tidak dicatat"}
-        }
-    }
-
+html, body, .stApp {
+    font-family: 'Inter', sans-serif;
 }
 
-
-# ==========================================================
-# 5. DATA REKOMENDASI PENGGUNAAN LAMPU
-# ==========================================================
-
-data_rekomendasi = {
-
-    "GKU 1": {
-        "Cerah / Panas": {
-            "rekomendasi": "MATIKAN LAMPU",
-            "alasan": (
-                "Manfaatkan cahaya alami dari luar ruangan "
-                "dengan membuka tirai."
-            ),
-            "lampu": "Lampu Mati"
-        },
-        "Mendung / Hujan": {
-            "rekomendasi": "NYALAKAN LAMPU",
-            "alasan": (
-                "Cahaya alami berkurang sehingga penggunaan "
-                "lampu dapat membantu pencahayaan ruangan."
-            ),
-            "lampu": "Lampu Nyala"
-        }
-    },
-
-    "Gedung D": {
-        "Cerah / Panas": {
-            "rekomendasi": "NYALAKAN LAMPU",
-            "alasan": (
-                "Data pencahayaan alami menunjukkan cahaya "
-                "yang masuk masih relatif rendah. "
-                "Manfaatkan lampu untuk membantu pencahayaan."
-            ),
-            "lampu": "Lampu Nyala"
-        },
-        "Mendung / Hujan": {
-            "rekomendasi": "NYALAKAN LAMPU",
-            "alasan": (
-                "Saat cuaca mendung atau hujan, cahaya alami "
-                "yang masuk semakin berkurang."
-            ),
-            "lampu": "Lampu Nyala"
-        }
-    },
-
-    "Labtek 1A": {
-        "Cerah / Panas": {
-            "rekomendasi": "MATIKAN LAMPU",
-            "alasan": (
-                "Cahaya alami sudah dapat dimanfaatkan. "
-                "Perbedaan hasil pengukuran antara lampu "
-                "mati dan lampu nyala relatif kecil."
-            ),
-            "lampu": "Lampu Mati"
-        },
-        "Mendung / Hujan": {
-            "rekomendasi": "MATIKAN LAMPU",
-            "alasan": (
-                "Berdasarkan data yang tersedia, perbedaan "
-                "intensitas cahaya antara lampu mati dan "
-                "lampu nyala relatif kecil."
-            ),
-            "lampu": "Lampu Mati"
-        }
-    }
-
+.stApp {
+    background-color: #F4F7FB;
 }
 
+.block-container {
+    max-width: 1100px;
+    padding-top: 1.5rem;
+    padding-bottom: 2rem;
+}
+
+.hero {
+    background: linear-gradient(135deg, #0F2A47 0%, #1E4F8A 100%);
+    border-radius: 20px;
+    padding: 36px 34px;
+    margin-bottom: 18px;
+}
+
+.hero-tag {
+    color: #F5C451;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.hero-title {
+    color: #FFFFFF;
+    font-size: 36px;
+    font-weight: 800;
+    line-height: 1.2;
+    margin: 8px 0;
+}
+
+.hero-desc {
+    color: #C9D8EA;
+    font-size: 15px;
+    max-width: 640px;
+}
+
+.fact {
+    background: #FFF8E1;
+    border-left: 5px solid #F5C451;
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 22px;
+    color: #5C4A12;
+    font-size: 15px;
+}
+
+.section-title {
+    color: #0F2A47;
+    font-size: 20px;
+    font-weight: 800;
+    margin: 18px 0 8px;
+}
+
+.rec {
+    border-radius: 18px;
+    padding: 26px 28px;
+    margin: 10px 0 18px;
+}
+
+.rec-on {
+    background: #FFF4D6;
+    border: 2px solid #F5C451;
+}
+
+.rec-off {
+    background: #E3F5EA;
+    border: 2px solid #5FB57E;
+}
+
+.rec-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: #4B5B70;
+}
+
+.rec-main {
+    font-size: 34px;
+    font-weight: 800;
+    color: #0F2A47;
+    margin: 6px 0;
+}
+
+.rec-desc {
+    font-size: 15px;
+    color: #33445A;
+}
+
+[data-testid="stMetric"] {
+    background: #FFFFFF;
+    border: 1px solid #E1E8F2;
+    border-radius: 14px;
+    padding: 14px 18px;
+}
+
+.footer {
+    text-align: center;
+    color: #65758B;
+    font-size: 13px;
+    padding: 18px 0 4px;
+}
+
+@media (max-width: 768px) {
+    .hero {
+        padding: 24px 20px;
+    }
+
+    .hero-title {
+        font-size: 26px;
+    }
+
+    .rec-main {
+        font-size: 26px;
+    }
+}
+</style>
+""")
+
 
 # ==========================================================
-# 6. HEADER WEBSITE
+# 3. LOGIKA DATA DAN REKOMENDASI
 # ==========================================================
 
-tampilkan_html(
-    """
-    <div class="header-box">
+def ambil_data(gedung, cuaca):
+    """Mengambil nilai lux lampu mati dan lampu nyala."""
 
-        <div class="header-subtitle">
-            SUSTAINABLE CAMPUS INITIATIVE
-        </div>
+    data = DATA_CERAH[gedung]
 
-        <div class="header-title">
-            Sustainable Lighting<br>
-            Recommendation System
-        </div>
+    lux_mati = data["mati"]
+    lux_nyala = data["nyala"]
 
-        <div class="header-description">
-            A smarter way to use lighting.
-            Optimize natural light, reduce unnecessary
-            electricity usage, and create a more sustainable campus.
-        </div>
+    estimasi = cuaca != CUACA[0]
 
+    if estimasi:
+        # Cahaya alami berkurang ketika mendung atau hujan
+        lux_mati = lux_mati * FAKTOR_MENDUNG
+
+        # Kontribusi cahaya lampu dipertahankan
+        lux_nyala = max(
+            lux_mati,
+            lux_nyala - (data["mati"] - lux_mati)
+        )
+
+    lux_mati = round(lux_mati, 1)
+    lux_nyala = round(lux_nyala, 1)
+
+    return lux_mati, lux_nyala, estimasi
+
+
+def analisis(lux_mati, kondisi_lampu):
+    """Menentukan rekomendasi berdasarkan cahaya tanpa lampu."""
+
+    if lux_mati >= STANDAR_LUX:
+
+        if kondisi_lampu == "Lampu Nyala":
+            return (
+                "MATIKAN LAMPU",
+                "rec-off",
+                "Cahaya alami sudah mencukupi meskipun lampu dimatikan. "
+                "Lampu dapat dimatikan untuk menghemat energi."
+            )
+
+        return (
+            "PERTAHANKAN LAMPU MATI",
+            "rec-off",
+            "Cahaya alami sudah mencukupi. Lampu tidak perlu dinyalakan "
+            "sehingga penggunaan energi dapat dikurangi."
+        )
+
+    else:
+
+        if kondisi_lampu == "Lampu Mati":
+            return (
+                "NYALAKAN LAMPU",
+                "rec-on",
+                "Cahaya alami belum mencukupi kebutuhan pencahayaan. "
+                "Lampu disarankan untuk dinyalakan."
+            )
+
+        return (
+            "PERTAHANKAN LAMPU NYALA",
+            "rec-on",
+            "Cahaya alami belum mencukupi kebutuhan pencahayaan. "
+            "Lampu sebaiknya tetap dinyalakan."
+        )
+
+
+# ==========================================================
+# 4. HEADER
+# ==========================================================
+
+tampilkan_html("""
+<div class="hero">
+    <div class="hero-tag">SUSTAINABLE CAMPUS INITIATIVE</div>
+
+    <div class="hero-title">
+        Sustainable Lighting<br>
+        Recommendation System
     </div>
-    """
-)
+
+    <div class="hero-desc">
+        Optimalkan cahaya alami, kurangi pemakaian listrik yang tidak perlu,
+        dan wujudkan kampus yang lebih berkelanjutan.
+    </div>
+</div>
+""")
+
+tampilkan_html(f"""
+<div class="fact">
+    💡 <b>Tahukah kamu?</b>
+    Untuk kegiatan belajar mengajar, intensitas cahaya minimum
+    yang digunakan sebagai acuan sistem ini adalah
+    <b>{STANDAR_LUX} lux</b>.
+    Yuk cek intensitas cahaya di gedung kelasmu!
+</div>
+""")
 
 
 # ==========================================================
-# 7. PEMILIHAN GEDUNG DAN KONDISI CUACA
+# 5. PILIHAN PENGGUNA
 # ==========================================================
 
-tampilkan_html('<div class="section-title">Explore Your Room</div>')
+kol1, kol2, kol3 = st.columns(3)
 
-st.write(
-    "Pilih gedung dan kondisi cuaca untuk melihat "
-    "rekomendasi penggunaan lampu."
-)
-
-kolom_gedung, kolom_cuaca = st.columns(2)
-
-with kolom_gedung:
+with kol1:
     gedung = st.selectbox(
         "Pilih Gedung",
-        list(data_pencahayaan.keys())
+        list(DATA_CERAH.keys())
     )
 
-with kolom_cuaca:
-    kondisi_cuaca = st.selectbox(
+with kol2:
+    cuaca = st.selectbox(
         "Kondisi Cuaca",
-        ["Cerah / Panas", "Mendung / Hujan"]
+        CUACA
+    )
+
+with kol3:
+    kondisi_lampu = st.selectbox(
+        "Kondisi Lampu Saat Ini",
+        KONDISI_LAMPU
     )
 
 
-# ==========================================================
-# 8. FUNGSI ANALISIS PENCAHAYAAN
-# ==========================================================
+# Mengambil data berdasarkan pilihan pengguna
+lux_mati, lux_nyala, estimasi = ambil_data(
+    gedung,
+    cuaca
+)
 
-def analisis_pencahayaan(gedung, kondisi_cuaca):
-    """Mengambil rekomendasi dan data pengukuran sesuai pilihan."""
+# Menentukan nilai lux sesuai kondisi lampu yang dipilih
+if kondisi_lampu == "Lampu Mati":
+    lux_saat_ini = lux_mati
+else:
+    lux_saat_ini = lux_nyala
 
-    # Data rekomendasi sesuai pilihan
-    data_terpilih = data_rekomendasi[gedung][kondisi_cuaca]
-
-    # Kondisi lampu yang direkomendasikan
-    kondisi_lampu = data_terpilih["lampu"]
-
-    # Data pengukuran pada kondisi lampu tersebut
-    data_ukur = data_pencahayaan[gedung][kondisi_cuaca][kondisi_lampu]
-    intensitas_cahaya = data_ukur["lux"]
-    kondisi_tirai = data_ukur["tirai"]
-
-    rekomendasi = data_terpilih["rekomendasi"]
-    alasan_rekomendasi = data_terpilih["alasan"]
-
-    return (
-        rekomendasi,
-        alasan_rekomendasi,
-        kondisi_lampu,
-        intensitas_cahaya,
-        kondisi_tirai
-    )
+# Menentukan rekomendasi
+rekomendasi, kelas, alasan = analisis(
+    lux_mati,
+    kondisi_lampu
+)
 
 
 # ==========================================================
-# 9. MENJALANKAN ANALISIS
+# 6. TAB HALAMAN
 # ==========================================================
 
-(
-    rekomendasi,
-    alasan_rekomendasi,
-    kondisi_lampu,
-    intensitas_cahaya,
-    kondisi_tirai
-) = analisis_pencahayaan(gedung, kondisi_cuaca)
+tab_rek, tab_banding, tab_info = st.tabs([
+    "Rekomendasi",
+    "Perbandingan Gedung",
+    "Tentang Data"
+])
 
 
 # ==========================================================
-# 10. SPOTLIGHT REKOMENDASI LAMPU
+# 7. TAB REKOMENDASI
 # ==========================================================
 
-tampilkan_html('<div class="section-title">Lighting Recommendation</div>')
+with tab_rek:
 
-tampilkan_html(
-    f"""
-    <div class="recommendation-box">
-
-        <div class="recommendation-title">
-            RECOMMENDED LIGHTING ACTION
-        </div>
-
-        <div class="recommendation-main">
-            {rekomendasi}
-        </div>
-
-        <div class="recommendation-description">
-            {alasan_rekomendasi}
-        </div>
-
+    tampilkan_html(f"""
+    <div class="rec {kelas}">
+        <div class="rec-label">REKOMENDASI TINDAKAN</div>
+        <div class="rec-main">{rekomendasi}</div>
+        <div class="rec-desc">{alasan}</div>
     </div>
-    """
-)
+    """)
+
+    # Menampilkan hasil intensitas cahaya
+    m1, m2, m3 = st.columns(3)
+
+    m1.metric(
+        "Lampu Mati",
+        f"{lux_mati:.1f} lux"
+    )
+
+    m2.metric(
+        "Lampu Nyala",
+        f"{lux_nyala:.1f} lux"
+    )
+
+    m3.metric(
+        "Kondisi Saat Ini",
+        f"{lux_saat_ini:.1f} lux"
+    )
+
+    st.caption(
+        f"Data yang ditampilkan merupakan hasil untuk {gedung} "
+        f"pada kondisi cuaca {cuaca.lower()}."
+    )
+
+    tampilkan_html(
+        '<div class="section-title">'
+        'Perbandingan Intensitas Cahaya'
+        '</div>'
+    )
+
+    # Membuat grafik perbandingan lampu mati dan nyala
+    df = pd.DataFrame({
+        "Kondisi Lampu": [
+            "Lampu Mati",
+            "Lampu Nyala"
+        ],
+
+        "Lux": [
+            lux_mati,
+            lux_nyala
+        ]
+    })
+
+    batang = alt.Chart(df).mark_bar(
+        cornerRadiusTopLeft=8,
+        cornerRadiusTopRight=8,
+        size=70
+    ).encode(
+        x=alt.X(
+            "Kondisi Lampu:N",
+            sort=None,
+            title=None,
+            axis=alt.Axis(labelAngle=0)
+        ),
+
+        y=alt.Y(
+            "Lux:Q",
+            title="Intensitas cahaya (lux)"
+        ),
+
+        color=alt.Color(
+            "Kondisi Lampu:N",
+            legend=None,
+            scale=alt.Scale(
+                domain=["Lampu Mati", "Lampu Nyala"],
+                range=["#8FB4E3", "#F5C451"]
+            )
+        ),
+
+        tooltip=[
+            "Kondisi Lampu",
+            "Lux"
+        ]
+    )
+
+    # Garis batas 300 lux
+    garis = alt.Chart(
+        pd.DataFrame({"y": [STANDAR_LUX]})
+    ).mark_rule(
+        color="#DC2626",
+        strokeDash=[6, 4],
+        size=2
+    ).encode(
+        y="y:Q"
+    )
+
+    st.altair_chart(
+        (batang + garis).properties(height=320),
+        use_container_width=True
+    )
+
+    st.caption(
+        f"Garis merah putus-putus menunjukkan batas "
+        f"{STANDAR_LUX} lux."
+    )
 
 
 # ==========================================================
-# 11. INFORMASI INTENSITAS CAHAYA
+# 8. TAB PERBANDINGAN GEDUNG
 # ==========================================================
 
-tampilkan_html('<div class="section-title">Lighting Information</div>')
+with tab_banding:
 
-kolom_lux, kolom_lampu, kolom_tirai = st.columns(3)
+    st.write(
+        f"Perbandingan intensitas cahaya alami "
+        f"pada kondisi **{cuaca}**."
+    )
 
-with kolom_lux:
-    st.metric(label="Light Intensity", value=f"{intensitas_cahaya} lux")
+    baris = []
 
-with kolom_lampu:
-    st.metric(label="Lamp Condition", value=kondisi_lampu)
+    for g in DATA_CERAH:
 
-with kolom_tirai:
-    st.metric(label="Curtain Condition", value=kondisi_tirai)
+        alami, nyala, estimasi_g = ambil_data(
+            g,
+            cuaca
+        )
+
+        if alami >= STANDAR_LUX:
+            status = "Memenuhi"
+            tindakan = "Lampu dapat dimatikan"
+        else:
+            status = "Belum memenuhi"
+            tindakan = "Lampu perlu dinyalakan"
+
+        baris.append({
+            "Gedung": g,
+            "Lampu Mati (lux)": alami,
+            "Lampu Nyala (lux)": nyala,
+            "Status": status,
+            "Rekomendasi": tindakan
+        })
+
+    df_gedung = pd.DataFrame(baris)
+
+    # Grafik perbandingan seluruh gedung
+    df_grafik = df_gedung.melt(
+        id_vars=["Gedung"],
+        value_vars=[
+            "Lampu Mati (lux)",
+            "Lampu Nyala (lux)"
+        ],
+        var_name="Kondisi Lampu",
+        value_name="Intensitas (lux)"
+    )
+
+    batang_g = alt.Chart(df_grafik).mark_bar(
+        cornerRadiusTopLeft=6,
+        cornerRadiusTopRight=6
+    ).encode(
+        x=alt.X(
+            "Gedung:N",
+            title=None,
+            sort=None
+        ),
+
+        y=alt.Y(
+            "Intensitas (lux):Q",
+            title="Intensitas cahaya (lux)"
+        ),
+
+        xOffset="Kondisi Lampu:N",
+
+        color=alt.Color(
+            "Kondisi Lampu:N",
+            scale=alt.Scale(
+                domain=[
+                    "Lampu Mati (lux)",
+                    "Lampu Nyala (lux)"
+                ],
+                range=["#8FB4E3", "#F5C451"]
+            )
+        ),
+
+        tooltip=[
+            "Gedung",
+            "Kondisi Lampu",
+            "Intensitas (lux)"
+        ]
+    )
+
+    garis_g = alt.Chart(
+        pd.DataFrame({"y": [STANDAR_LUX]})
+    ).mark_rule(
+        color="#DC2626",
+        strokeDash=[6, 4],
+        size=2
+    ).encode(
+        y="y:Q"
+    )
+
+    st.altair_chart(
+        (batang_g + garis_g).properties(height=340),
+        use_container_width=True
+    )
+
+    st.dataframe(
+        df_gedung,
+        hide_index=True,
+        use_container_width=True
+    )
 
 
 # ==========================================================
-# 12. PERBANDINGAN INTENSITAS CAHAYA
+# 9. TAB TENTANG DATA
 # ==========================================================
 
-tampilkan_html('<div class="section-title">Lighting Comparison</div>')
+with tab_info:
 
-st.write(
-    "Perbandingan intensitas cahaya pada kondisi lampu mati "
-    "dan lampu nyala berdasarkan data pengukuran."
-)
+    st.markdown(f"""
+**Cara kerja rekomendasi**
 
-# Data lampu mati dan lampu nyala untuk pilihan saat ini
-data_cuaca = data_pencahayaan[gedung][kondisi_cuaca]
+Sistem membandingkan intensitas cahaya ketika lampu mati
+dan ketika lampu nyala.
 
-lux_lampu_mati = data_cuaca["Lampu Mati"]["lux"]
-lux_lampu_nyala = data_cuaca["Lampu Nyala"]["lux"]
-tirai_lampu_mati = data_cuaca["Lampu Mati"]["tirai"]
-tirai_lampu_nyala = data_cuaca["Lampu Nyala"]["tirai"]
+- Jika cahaya saat lampu mati mencapai atau melebihi
+  **{STANDAR_LUX} lux**, sistem menyarankan lampu dimatikan.
+- Jika cahaya saat lampu mati kurang dari
+  **{STANDAR_LUX} lux**, sistem menyarankan lampu dinyalakan.
 
-data_perbandingan = pd.DataFrame(
-    {
-        "Kondisi Lampu": ["Lampu Mati", "Lampu Nyala"],
-        "Intensitas Cahaya (lux)": [lux_lampu_mati, lux_lampu_nyala]
-    }
-)
+**Kondisi data**
 
-st.bar_chart(
-    data_perbandingan,
-    x="Kondisi Lampu",
-    y="Intensitas Cahaya (lux)",
-    color="#6FA8DC"
-)
+Data awal diperoleh dari pengukuran intensitas cahaya
+pada masing-masing gedung.
 
+Untuk kondisi mendung atau hujan, sistem menggunakan
+perhitungan perkiraan berdasarkan faktor pengurangan
+cahaya alami.
+""")
 
-# ==========================================================
-# 13. DETAIL DATA PENGUKURAN
-# ==========================================================
+    detail = pd.DataFrame([
+        {
+            "Gedung": g,
+            "Lampu Nyala (lux)": v["nyala"],
+            "Lampu Mati (lux)": v["mati"]
+        }
 
-with st.expander("Lihat Detail Data Pengukuran"):
+        for g, v in DATA_CERAH.items()
+    ])
 
-    st.write(f"**Gedung:** {gedung}")
-    st.write(f"**Kondisi cuaca:** {kondisi_cuaca}")
+    st.dataframe(
+        detail,
+        hide_index=True,
+        use_container_width=True
+    )
 
-    st.write("**Data kondisi lampu mati:**")
-    st.write(f"- Intensitas cahaya: {lux_lampu_mati} lux")
-    st.write(f"- Kondisi tirai: {tirai_lampu_mati}")
-
-    st.write("**Data kondisi lampu nyala:**")
-    st.write(f"- Intensitas cahaya: {lux_lampu_nyala} lux")
-    st.write(f"- Kondisi tirai: {tirai_lampu_nyala}")
+    st.caption(
+        "Catatan: Pengukuran awal lampu nyala dan lampu mati "
+        "dilakukan dengan kondisi tirai yang berbeda."
+    )
 
 
 # ==========================================================
-# 14. FOOTER
+# 10. FOOTER
 # ==========================================================
 
 st.divider()
 
-tampilkan_html(
-    """
-    <div class="footer-box">
-
-        <b>Sustainable Lighting Recommendation System</b><br>
-
-        Sustainable Campus Initiative<br><br>
-
-        Use natural light wisely, save energy sustainably. 🌱
-
-    </div>
-    """
-)
+tampilkan_html("""
+<div class="footer">
+    <b>Sustainable Lighting Recommendation System</b><br>
+    Sustainable Campus Initiative<br>
+    Gunakan cahaya alami dengan bijak,
+    hemat energi secara berkelanjutan. 🌱
+</div>
+""")
