@@ -601,10 +601,6 @@ dan ketika lampu nyala.
 
 Data awal diperoleh dari pengukuran intensitas cahaya
 pada masing-masing gedung.
-
-Untuk kondisi mendung atau hujan, sistem menggunakan
-perhitungan perkiraan berdasarkan faktor pengurangan
-cahaya alami.
 """)
 
     detail = pd.DataFrame([
