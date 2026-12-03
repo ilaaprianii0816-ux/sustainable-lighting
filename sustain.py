@@ -42,7 +42,7 @@ FAKTOR_MENDUNG = 0.5
 DATA_CERAH = {
     "GKU 1": {
         "nyala": 480.5,
-        "mati": 246.0,
+        "mati": 310.0,
         "catatan": ""
     },
 
